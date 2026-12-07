@@ -23,7 +23,7 @@ local DEFAULT_HOTKEYS = {
             chrome = {"cmd", "alt", "G"},
             finder = {"cmd", "alt", "F"},
             hammerspoon = {"cmd", "alt", "H"},
-            kitty = {"F10"},
+            herdr = {"F10"},
             -- wezterm = {"F10"},
         },
         restarts = {}

@@ -30,7 +30,7 @@ For home display profiles, refresh-rate constraints, automatic repair behavior, 
 - `⌘⌥G`: Google Chrome
 - `⌘⌥F`: Finder
 - `⌘⌥H`: Hammerspoon
-- `F10`: Kitty
+- `F10`: Herdr (trial)
 
 ### Media Controls
 - `⌘⌃⌥←/→`: Previous/Next track

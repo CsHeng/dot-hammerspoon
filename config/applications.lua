@@ -14,7 +14,7 @@ config.applications = {
         {id = 'finder', appname = 'Finder', bundleid = 'com.apple.Finder'},
         {id = 'hammerspoon', appname = 'Hammerspoon', bundleid = 'org.hammerspoon.Hammerspoon'},
         -- {id = 'ghostty', appname = 'Ghostty', bundleid = 'com.mitchellh.ghostty'},
-        {id = 'kitty', appname = 'kitty', bundleid = 'net.kovidgoyal.kitty'},
+        {id = 'herdr', appname = 'Herdr', bundleid = 'dev.herdr.app'},
         -- {id = 'wezterm', appname = 'WezTerm', bundleid = 'com.github.wez.wezterm'},
     },
 
