@@ -4,6 +4,7 @@
 local logger = require("core.logger")
 local app_utils = require("utils.app_utils")
 local hotkey_utils = require("utils.hotkey_utils")
+local mouse_scroll = require("utils.mouse_scroll")
 
 local log = logger.getLogger("mouse_management")
 local MODULE_NAME = "mouse_management"
@@ -65,26 +66,7 @@ end
 
 -- Setup mouse scroll reversal
 function M.setupScrollReversal()
-    log.i("Setting up mouse scroll reversal")
-
-    scroll_flip_tap = hs.eventtap.new({hs.eventtap.event.types.scrollWheel}, function(event)
-        -- Check if this is a mouse scroll (not trackpad)
-        local is_mouse_scroll = event:getProperty(hs.eventtap.event.properties.scrollWheelEventIsContinuous) == 0
-
-        if is_mouse_scroll then
-            -- Flip vertical scroll (Axis1), horizontal (Axis2) remains unchanged
-            local vertical = event:getProperty(hs.eventtap.event.properties.scrollWheelEventDeltaAxis1)
-
-            event:setProperty(hs.eventtap.event.properties.scrollWheelEventDeltaAxis1, -vertical)
-            log.d("Reversed mouse scroll direction")
-            return true, {event}
-        end
-
-        return false
-    end)
-
-    scroll_flip_tap:start()
-    log.i("Mouse scroll reversal enabled")
+    scroll_flip_tap = mouse_scroll.start(log)
 end
 
 -- Setup mouse button bindings
@@ -383,7 +365,7 @@ function M.getStatus()
     local mouse_info = M.getMouseInfo()
 
     return {
-        scroll_reversal_enabled = scroll_flip_tap ~= nil,
+        scroll_reversal_enabled = scroll_flip_tap ~= nil and mouse_scroll.shouldReverse(),
         mouse_buttons_enabled = mouse_button_tap ~= nil,
         paste_defeat_enabled = true,
         mouse_position = string.format("(%.0f, %.0f)", mouse_info.x, mouse_info.y),

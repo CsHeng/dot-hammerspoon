@@ -4,6 +4,7 @@
 local logger = require("core.logger")
 local app_utils = require("utils.app_utils")
 local hotkey_utils = require("utils.hotkey_utils")
+local mouse_scroll = require("utils.mouse_scroll")
 
 local spaces = hs.spaces
 local screen = hs.screen
@@ -119,22 +120,7 @@ end
 -- Module lifecycle -----------------------------------------------------------
 
 function M.setupScrollReversal()
-    log.i("Setting up mouse scroll reversal (spaces variant)")
-
-    scroll_flip_tap = hs.eventtap.new({hs.eventtap.event.types.scrollWheel}, function(event)
-        local is_mouse_scroll = event:getProperty(hs.eventtap.event.properties.scrollWheelEventIsContinuous) == 0
-        if not is_mouse_scroll then
-            return false
-        end
-
-        local vertical = event:getProperty(hs.eventtap.event.properties.scrollWheelEventDeltaAxis1)
-        event:setProperty(hs.eventtap.event.properties.scrollWheelEventDeltaAxis1, -vertical)
-        log.d("Reversed mouse scroll direction")
-        return true, {event}
-    end)
-
-    scroll_flip_tap:start()
-    log.i("Mouse scroll reversal enabled")
+    scroll_flip_tap = mouse_scroll.start(log)
 end
 
 function M.setupMouseButtons()
@@ -334,7 +320,7 @@ function M.getStatus()
     local info = M.getMouseInfo()
     return {
         spaces_driver = spacesAvailable(),
-        scroll_reversal_enabled = scroll_flip_tap ~= nil,
+        scroll_reversal_enabled = scroll_flip_tap ~= nil and mouse_scroll.shouldReverse(),
         mouse_buttons_enabled = mouse_button_tap ~= nil,
         mouse_position = string.format("(%.0f, %.0f)", info.x, info.y),
         current_screen = info.screen

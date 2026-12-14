@@ -5,7 +5,7 @@
 - Ships two variants: a default keystroke-driven version and a Mission Control-aware spaces version.
 
 ## Capabilities
-- Reverse the vertical scroll axis for discrete mice without affecting trackpads.
+- Reverse discrete vertical wheel events only when macOS Natural Scrolling is on. Both variants check the setting on each wheel event, so changing it needs no reload. With Natural Scrolling off, even wheels forwarded by RustDesk pass through unchanged. Continuous trackpad events and horizontal scrolling keep their original direction.
 - Map side buttons to shortcuts (Mission Control, application windows, navigation) with configurable modifier fallbacks.
 - Provide utility hotkeys for placeholder features (speed/acceleration) and expose a paste-defeat binding for stubborn inputs.
 - Offer programmatic helpers for centring the cursor, querying current position, and simulating mouse actions.
@@ -50,7 +50,7 @@ Settings shortcut UI shows `Ctrl+Left/Right/Up`.
 ## Entry Points
 - Default implementation: `modules/mouse_management.lua`.
 - Spaces-aware implementation: `modules/mouse_management_spaces.lua`.
-- Shared utilities: `utils/app_utils.lua` (browser detection), `utils/hotkey_utils.lua` (binding).
+- Shared utilities: `utils/mouse_scroll.lua` (wheel direction), `utils/app_utils.lua` (browser detection), `utils/hotkey_utils.lua` (binding).
 
 ## Observability
 - Logs describe button mappings during initialisation and record every tap-consumed event when running in debug mode.
