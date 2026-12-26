@@ -19,6 +19,14 @@ package "Modules" {
   [modules/*]
 }
 
+package "Local CLI Helpers" {
+  [scripts/*]
+}
+
+package "Tests" {
+  [tests/*]
+}
+
 package "Docs & Diagrams" {
   [docs/*.md]
   [docs/diagrams/*.puml]
@@ -30,6 +38,8 @@ package "Docs & Diagrams" {
 [init.lua] --> [core/init_system.lua] : register modules
 [core/init_system.lua] --> [modules/*] : init lifecycle
 [modules/*] --> [utils/*] : shared helpers
+[modules/*] --> [scripts/*] : local CLI helpers
+[tests/*] ..> [modules/*] : verifies
 [docs/*.md] ..> [core/*] : describes
 [docs/modules/*] ..> [modules/*] : summarizes
 

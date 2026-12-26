@@ -5,6 +5,8 @@
 - Core Services: `core/config_loader.lua`, `core/init_system.lua`, and `core/logger.lua` provide configuration, lifecycle, and logging foundations.
 - Utilities: `utils/` houses reusable helpers (hotkeys, apps, displays, notifications, window math).
 - Feature Modules: `modules/` implements user-facing automation (window management, app launcher, media controls, mouse automation, etc.).
+- Local CLI Helpers: `scripts/` holds standalone zero-dependency local helpers invoked by feature modules (such as `scripts/display_power.py` for SkyLight display soft-disable/enable).
+- Tests: `tests/` holds standalone Lua specs (`display_layout_state_machine_spec.lua`, `mouse_scroll_spec.lua`) for state-machine and input logic.
 - Documentation & Diagrams: stable notes live in `docs/*.md` and `docs/modules/*.md`; system and hardware PlantUML diagrams live in `docs/diagrams/`, while module-specific PlantUML diagrams live in `docs/modules/diagrams/`.
 
 ## Execution Flow

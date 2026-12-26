@@ -18,34 +18,21 @@
 - Toast visibility follows the shared `hotkeys_announcements` settings via `hotkey_utils`.
 
 ### Button Mapping (Default Module)
-- `Button2` (typically middle click): triggers Mission Control by sending `modifier+up`.
-  This mapping is bypassed inside browsers to preserve native middle click behaviour.
+- `Button2` (typically middle click): triggers Mission Control by sending `modifier+up`. This mapping is bypassed inside browsers to preserve native middle click behaviour.
 - `Button3`: switches Space forward by sending `modifier+right`.
 - `Button4`: switches Space backward by sending `modifier+left`.
 
 ### Browser Middle Click Boundary
-Chrome, Edge, and Safari keep native middle-click behaviour. This preserves
-tab close and background-link-open workflows, which are more important than
-Mission Control from middle-click in browser content.
+Chrome, Edge, and Safari keep native middle-click behaviour. This preserves tab close and background-link-open workflows, which are more important than Mission Control from middle-click in browser content.
 
-Do not treat the missing browser fallback as drift. `hs.eventtap` can either
-delete an input event or let it propagate; it does not provide a reliable
-"browser did not consume this middle-click" callback that would let the module
-fall back to `modifier+up` only on page background clicks.
+Do not treat the missing browser fallback as drift. `hs.eventtap` can either delete an input event or let it propagate; it does not provide a reliable "browser did not consume this middle-click" callback that would let the module fall back to `modifier+up` only on page background clicks.
 
-The default implementation consumes both `otherMouseDown` and the corresponding
-`otherMouseUp` event for buttons it handles to avoid repeated/queued behaviour
-with some mouse drivers.
+The default implementation consumes both `otherMouseDown` and the corresponding `otherMouseUp` event for buttons it handles to avoid repeated/queued behaviour with some mouse drivers.
 
-In addition, it suppresses duplicate keystroke injections for the same button
-within ~50ms. This reduces accidental double space-switches caused by press/hold
-repeat behaviour or driver jitter.
+In addition, it suppresses duplicate keystroke injections for the same button within ~50ms. This reduces accidental double space-switches caused by press/hold repeat behaviour or driver jitter.
 
 ### Why The Default Modifier Uses Fn
-This configuration defaults `hotkeys.mouse.modifier` to `Fn+Ctrl` because on this
-machine, synthesised `Ctrl+Arrow` events sent via `hs.eventtap` do not reliably
-trigger macOS Mission Control / Space switching shortcuts, even when the System
-Settings shortcut UI shows `Ctrl+Left/Right/Up`.
+This configuration defaults `hotkeys.mouse.modifier` to `Fn+Ctrl` because on this machine, synthesised `Ctrl+Arrow` events sent via `hs.eventtap` do not reliably trigger macOS Mission Control / Space switching shortcuts, even when the System Settings shortcut UI shows `Ctrl+Left/Right/Up`.
 
 ## Entry Points
 - Default implementation: `modules/mouse_management.lua`.

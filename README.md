@@ -9,7 +9,7 @@ This is a modular Hammerspoon configuration for macOS automation, providing wind
 ### Essential Hotkeys
 - `⌃⌘⌥R`: Reload Hammerspoon configuration
 - `⌃⌘⌥H`: Open Hammerspoon console
-- `⌃⌘⌥D`: Mirror/unmirror the supported home/office second external and run the best-effort DP/HDMI input command
+- `⌃⌘⌥D`: Toggle the supported second external display (home: SkyLight soft-disable/re-enable to cut Mac HDMI signal; office: mirror/unmirror plus best-effort `m1ddc` input command)
 - `⌃⌘⌥L`: Repair display layout
 - `⌃⌥⌘N`: Toggle notch hider overlay
 
@@ -42,19 +42,11 @@ For home display profiles, refresh-rate constraints, automatic repair behavior, 
 - `Button3`: Switch Space forward
 - `Button4`: Switch Space backward
 
-Mouse buttons are implemented by synthesizing keystrokes via `hs.eventtap`.
-This setup defaults to using `Fn+Ctrl` as the modifier chord because on this
-machine `Ctrl+Arrow` synthesized events do not reliably trigger macOS Mission
-Control/Space switching shortcuts.
+Mouse buttons are implemented by synthesizing keystrokes via `hs.eventtap`. This setup defaults to using `Fn+Ctrl` as the modifier chord because on this machine `Ctrl+Arrow` synthesized events do not reliably trigger macOS Mission Control/Space switching shortcuts.
 
-Browser middle-click is intentionally left to Chrome, Edge, and Safari. It
-keeps native tab close and background-link-open behavior. Hammerspoon cannot
-reliably allow the browser to consume link clicks while reclaiming unconsumed
-middle-click events on page background for Mission Control fallback.
+Browser middle-click is intentionally left to Chrome, Edge, and Safari. It keeps native tab close and background-link-open behavior. Hammerspoon cannot reliably allow the browser to consume link clicks while reclaiming unconsumed middle-click events on page background for Mission Control fallback.
 
-Some mouse drivers can emit repeated `otherMouseDown` events during a press/hold.
-The mouse module suppresses duplicate injections within a short window to avoid
-accidental double space-switches.
+Some mouse drivers can emit repeated `otherMouseDown` events during a press/hold. The mouse module suppresses duplicate injections within a short window to avoid accidental double space-switches.
 
 ## Documentation
 
@@ -79,7 +71,7 @@ Validate PlantUML files with `plantuml --check-syntax <diagram-path>`.
 - `window_management.lua` - Magnet-style window positioning
 - `app_launcher.lua` - Fast application launching
 - `media_controls.lua` - Media and system controls
-- `display_layout.lua` - Repair external display layout via `displayplacer`, mirror/unmirror the supported second external, and run best-effort `m1ddc` input commands
+- `display_layout.lua` - Repair external display layout via `displayplacer`, soft-disable/re-enable the home second external via `scripts/display_power.py`, and mirror/unmirror the office second external with best-effort `m1ddc` input commands
 - `mouse_management.lua` - Mouse and input device management
 - `wifi_automation.lua` - Network automation and monitoring
 - `keystroke_visualizer.lua` - KeyCastr functionality
@@ -120,6 +112,7 @@ Validate PlantUML files with `plantuml --check-syntax <diagram-path>`.
 ├── modules/                    # Feature modules
 ├── utils/                      # Utility modules
 ├── config/                     # Configuration files
+├── scripts/                    # Local CLI helper scripts (e.g., SkyLight display power toggle)
 └── docs/                       # Documentation, system diagrams, and module diagrams
 ```
 

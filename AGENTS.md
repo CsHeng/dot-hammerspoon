@@ -7,13 +7,17 @@ For project overview, hotkey reference, and setup instructions, see [README.md](
 - `displayplacer` is the layout tool. Use it for profile detection, screen arrangement, origin placement, resolution, and primary-display repair.
 - `m1ddc` is the monitor-control tool. Use it for DDC features such as input source, brightness, contrast, and volume.
 - Do not treat `m1ddc` as a replacement for `displayplacer`; it does not manage macOS display topology.
-- Do not rely on `displayplacer enabled:false/enabled:true` as a reversible second-monitor toggle. On this setup it is not a stable restore path.
-- `⌃⌘⌥D` mirrors/unmirrors the second external display and runs a best-effort `m1ddc` input command for `home`, `home_open`, `office`, `office_open`, `office_typec`, and `office_typec_open`.
-- Home second external `DQ27F165L` (`D0627D9C-EEDB-417D-88ED-C5FE3663710D`): Mac `DisplayPort 1` -> `15`; alternate `HDMI 2` -> `18`. The first home external monitor remains on Mac DP; the second home external monitor is the HDMI 2 target. The home chain currently goes through a Dell Thunderbolt dock and hardware KVM, so `m1ddc` may return success without physically switching display input; accepted workflow is mirror first, switch away with the hardware KVM, use the second machine, then switch the KVM back.
+- Do not rely on `displayplacer enabled:false/enabled:true` (`kCGConfigurePermanently`) as a reversible second-monitor toggle. On this setup it is not a stable restore path.
+- `⌃⌘⌥D` toggles the second external display for `home`, `home_open`, `office`, `office_open`, `office_typec`, and `office_typec_open`:
+  - Home (`mode = "soft_disable"`): runs `scripts/display_power.py` using SkyLight `SLSConfigureDisplayEnabled` with `kCGConfigureForSession` (never persisted permanently), saving the numeric `display_id` in `hs.settings` to cut Mac HDMI output so Monitor 2 auto-switches to `HDMI 1` and removes Monitor 2 from macOS desktop topology; restoring re-enables the saved `display_id` first, then applies the matching `displayplacer` extended layout (with delayed fallback repair if WindowServer is still settling).
+  - Office (`mode = "mirror"`): mirrors/unmirrors via `displayplacer` and runs best-effort `m1ddc` input commands (`DisplayPort 1` -> `15`, `HDMI 1` -> `17`) without rolling back layout on DDC failure.
+- Home second external `DQ27F165L` (`D0627D9C-EEDB-417D-88ED-C5FE3663710D`) uses two HDMI cables only (no DP cable connected): Mac `HDMI 2` -> `18` (`ioreg` confirms `Downstream=HDMI`, fed by `KVM OUT HDMI1`); Windows PC (`pc-z490m`) direct `HDMI 1` -> `17`. The first home external monitor remains on Mac DP (`Downstream=DP`).
+- Verified home DDC/CI boundary: through the Dell Thunderbolt dock and hardware KVM, `m1ddc get` returns `no valid reply`, and `m1ddc set input 18` exits `0` (`Writing 18`) without physically switching Monitor 2 back from active `HDMI 1`. Do not expect Mac-side DDC or SkyLight re-enable to steal Monitor 2 from an active `HDMI 1` input; when `HDMI 1` powers off/sleeps or OSD switches back to `HDMI 2`, Mac output resumes normally.
+- User-fixed intent and rejected alternatives: do not introduce BetterDisplay or paid/resident menu-bar display managers for this toggle; keep the lightweight `⌃⌘⌥D` SkyLight soft-disable workflow, leaving Windows-side release on `pc-z490m` or an extra hardware KVM layer as deferred future options.
 - Office second external `DELL P2422H` (`E5AD9F0D-0529-4234-ABF2-4053381A7C58`): Mac `DisplayPort 1` -> `15`; alternate `HDMI 1` -> `17`.
-- Detailed desk cabling lives in `docs/HardwareCabling.md`; physical screens are monitors, the KVM is the `4 computers share 2 monitors` class, and `pc-z490m` bypasses the KVM with a direct Monitor 2 video path.
-- Switching away first applies mirror mode via `displayplacer`, saves non-Mac-input state to suppress auto-repair, then sends the alternate-input command via `m1ddc`; switching back restores extended layout from stored `profile_key` before sending the Mac-input command.
-- `⌃⌘⌥L` repairs layout and, when needed, restores the supported second external to Mac input.
+- Detailed desk cabling lives in `docs/HardwareCabling.md`; physical screens are monitors, the KVM is the `4 computers share 2 monitors` class, and `pc-z490m` bypasses the KVM with a direct Monitor 2 `HDMI 1` video path.
+- `display_layout.auto_repair.enabled` defaults to `false`; layout repair and second-external transitions are triggered manually via `⌃⌘⌥L` and `⌃⌘⌥D`.
+- `⌃⌘⌥L` repairs layout and, when the second external is soft-disabled or mirrored away, restores it to Mac extended layout.
 
 ## Hotkey Management
 
@@ -52,15 +56,16 @@ For project overview, hotkey reference, and setup instructions, see [README.md](
 
 ## Checks
 
+- Validate Lua syntax: `find . -path ./.git -prune -o -name '*.lua' -type f -print0 | xargs -0 -n 1 luac -p`
+- Run Lua specs: `lua tests/display_layout_state_machine_spec.lua && lua tests/mouse_scroll_spec.lua`
+- Check Python helper: `PYTHONDONTWRITEBYTECODE=1 /usr/bin/python3 scripts/display_power.py list`
 - Check PlantUML diagrams: `plantuml --check-syntax <diagram-path>`
-- Test modules: Use `hs.reload()` after changes, check console for loading messages
-- No automated tests; relies on configuration checks, module loading status, hotkey binding logging, and manual testing
+- Test live behavior: Use `hs.reload()` (`⌃⌘⌥R`) after changes and verify console/hotkey behavior
 
 ## Documentation
 
 - Keep human-oriented overview and hotkey reference in `README.md`.
-- Keep AI-specific operating rules and constraints in `AGENTS.md`.
-- Keep `CLAUDE.md` as a symlink to `AGENTS.md`.
+- Keep `AGENTS.md` as the sole maintained AI-facing truth root (do not add legacy `CLAUDE.md` files or symlinks).
 - Treat root `README.md`, root `AGENTS.md`, `docs/*.md`, and `docs/modules/*.md` as stable truth roots.
 - Treat `docs/plans/` as stage artifacts retained for history; it is excluded from default docs search by `docs/.ignore`.
 - Update module docs in `docs/modules/`.

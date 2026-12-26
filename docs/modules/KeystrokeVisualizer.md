@@ -16,9 +16,7 @@
 - Runtime toggles call `config.set` so preferences persist within the session and across reloads.
 
 ### Event Tap Registration
-The module only registers its global key event tap when `keycastr.enabled` is
-true. When disabled, the tap and cleanup timer are stopped so keystrokes are not
-observed or processed.
+The module only registers its global key event tap when `keycastr.enabled` is true. When disabled, the tap and cleanup timer are stopped so keystrokes are not observed or processed.
 
 ## Entry Points
 - Implementation: `modules/keystroke_visualizer.lua`.
