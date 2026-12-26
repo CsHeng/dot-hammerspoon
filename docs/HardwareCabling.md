@@ -4,7 +4,7 @@
 - Records the current desk video and keyboard/mouse cabling that affects display-layout behavior.
 - Uses `Monitor` for physical screens. `display` remains the Hammerspoon/macOS/displayplacer terminology.
 - The hardware KVM is the `4 computers share 2 monitors` class: 4 DP/HDMI/USB input groups and 2 monitor outputs.
-- `pc-z490m` bypasses the KVM and connects directly to Monitor 2. The exact Monitor 2 input for `pc-z490m` is pending verification (`HDMI1` or `DP1`), but this does not affect the device-group topology or cable-count relationship.
+- `pc-z490m` bypasses the KVM and connects directly to Monitor 2 `HDMI1`. Monitor 2 uses both HDMI ports only (no DP cable connected): `HDMI1` carries `pc-z490m` (Windows), and `HDMI2` carries `KVM OUT HDMI1` (expected MacBook input; `ioreg` confirms macOS reaches Monitor 1 over `Downstream=DP` and Monitor 2 over `Downstream=HDMI`).
 - Topology diagram: `docs/diagrams/hardware_cabling.puml`.
 
 ## Device Names
@@ -36,7 +36,7 @@
 | KVM OUT DP1 | Monitor 1 DP1 |
 | KVM OUT HDMI1 | Monitor 2 HDMI2 |
 | KVM console USB | Keyboard1 + Mouse1 |
-| `pc-z490m` video | Monitor 2 direct input, pending verification (`HDMI1` or `DP1`) |
+| `pc-z490m` video | Monitor 2 `HDMI1` (direct HDMI input, bypasses KVM; no DP connected on Monitor 2) |
 
 ## Operating Implications
 - `pc-b760m` and Macbook can use both monitors through the KVM.

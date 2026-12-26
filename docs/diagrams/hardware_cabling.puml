@@ -13,7 +13,7 @@ node "pc-z490m" as PCZ490M
 
 node "4 DP/HDMI IN, 2 OUT KVM\n4 computers share 2 monitors\nIN1..IN4 + OUT DP/HDMI + USB console" as KVM
 node "Monitor 1\nDP1 + HDMI1 + HDMI2" as M1
-node "Monitor 2\nDP1 + HDMI1 + HDMI2" as M2
+node "Monitor 2\nHDMI1 + HDMI2 (no DP connected)" as M2
 node "Keyboard1 + Mouse1" as KM1
 
 PVEGW --> KVM : HDMI -> IN1 HDMI1\nUSB -> IN1 USB1
@@ -26,12 +26,12 @@ KM1 --> KVM : shared keyboard/mouse
 KVM --> M1 : OUT DP1 -> DP1
 KVM --> M2 : OUT HDMI1 -> HDMI2
 
-PCZ490M --> M2 : video -> direct input\n(HDMI1 or DP1 pending verification)
+PCZ490M --> M2 : video -> direct HDMI1
 
 note right of PCZ490M
-The exact pc-z490m monitor input is pending verification.
-The stable topology is pc-z490m bypassing KVM
-and using only Monitor 2.
+Monitor 2 uses HDMI1 + HDMI2 only (no DP cable connected).
+pc-z490m bypasses KVM directly into Monitor 2 HDMI1,
+while KVM OUT HDMI1 feeds Monitor 2 HDMI2 (expected MacBook input).
 end note
 
 @enduml

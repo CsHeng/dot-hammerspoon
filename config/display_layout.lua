@@ -15,27 +15,41 @@ config.display_layout = {
         }
     },
 
+    display_power = {
+        python_paths = {
+            "/usr/bin/python3",
+            "/opt/homebrew/bin/python3",
+            "/usr/local/bin/python3",
+        },
+        script = "scripts/display_power.py",
+        configure_mode = "session",
+    },
+
     m1ddc = {
         paths = {
             "/opt/homebrew/bin/m1ddc",
             "/usr/local/bin/m1ddc",
         },
 
-        -- Home second external (DQ27F165L, UUID D062...) sends DDC input
-        -- commands between the Mac DP feed and spare HDMI 2 input. The home dock/KVM
-        -- chain may not physically switch input even when DDC returns success.
+        -- Home second external (DQ27F165L, UUID D062...) has two HDMI inputs and no DP cable:
+        -- Mac connects via Dell dock -> KVM OUT HDMI1 -> Monitor 2 HDMI 2 (ioreg Downstream=HDMI);
+        -- the Windows PC connects directly to Monitor 2 HDMI 1.
+        -- Uses SkyLight soft_disable (kCGConfigureForSession) to cut the Mac HDMI signal so the
+        -- monitor auto-switches to HDMI 1 while removing the display from macOS desktop topology.
         home_second_external_input_toggle = {
+            mode = "soft_disable",
             command = "input",
-            mac_input = 15,
-            alt_input = 18,
-            mac_label = "DisplayPort 1",
-            alt_label = "HDMI 2",
-            reconnect_delay_seconds = 2.0,
+            mac_input = 18,
+            alt_input = 17,
+            mac_label = "HDMI 2",
+            alt_label = "HDMI 1",
+            reconnect_delay_seconds = 1.5,
         },
 
-        -- Office second external (DELL P2422H, UUID E5AD...) sends DDC input
-        -- commands between the Mac DP feed and spare HDMI input.
+        -- Office second external (DELL P2422H, UUID E5AD...) mirrors onto the first external
+        -- and sends best-effort DDC input commands between Mac DisplayPort 1 and HDMI 1.
         office_second_external_input_toggle = {
+            mode = "mirror",
             command = "input",
             mac_input = 15,
             alt_input = 17,
@@ -45,9 +59,10 @@ config.display_layout = {
         }
     },
 
-    -- Automatic repair (wake/unlock/screen topology change)
+    -- Automatic repair (wake/unlock/screen topology change).
+    -- Disabled by default; use manual hotkeys (⌃⌘⌥L / ⌃⌘⌥D) when layout repair is needed.
     auto_repair = {
-        enabled = true,
+        enabled = false,
         delay_seconds = 2.0,
         retry_interval_seconds = 2.0,
         max_attempts = 3,

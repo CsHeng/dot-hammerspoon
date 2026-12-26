@@ -1,7 +1,9 @@
 -- Display Layout Module for Hammerspoon
 -- Repairs external display ordering + primary display via displayplacer.
--- Second-external toggles use displayplacer for mirror/extend state and m1ddc
--- for best-effort input commands; displayplacer cannot reliably soft-disable/enable a display.
+-- Second-external toggles support:
+-- - soft_disable (home): SkyLight SLSConfigureDisplayEnabled (kCGConfigureForSession)
+--   via scripts/display_power.py to drop the Mac video signal cleanly and restore by display ID.
+-- - mirror (office): displayplacer mirror/extend plus best-effort m1ddc input commands.
 
 local logger = require("core.logger")
 local config = require("core.config_loader")
@@ -42,7 +44,11 @@ local retry_timer = nil
 local attempt_count = 0
 local second_external_state = {
     on_mac_input = true,
+    mode = "mirror",
+    profile_key = nil,
     uuid = nil,
+    display_id = nil,
+    configure_mode = "session",
     command = "input",
     mac_input = nil,
     alt_input = nil,
@@ -107,12 +113,46 @@ local function resolveM1ddcPath()
     }, "m1ddc")
 end
 
+local function resolveDisplayPowerPaths()
+    local pythonPath = resolveToolPath("display_power.python_paths", {
+        "/usr/bin/python3",
+        "/opt/homebrew/bin/python3",
+        "/usr/local/bin/python3",
+    }, "python3")
+    if not pythonPath then
+        return nil, nil, "python3 not found"
+    end
+
+    local configuredScript = getConfig("display_power.script", "scripts/display_power.py")
+    if type(configuredScript) ~= "string" or configuredScript == "" then
+        return nil, nil, "display_power script path not configured"
+    end
+
+    local scriptPath = configuredScript
+    if scriptPath:sub(1, 1) ~= "/" then
+        local baseDir = type(hs) == "table" and type(hs.configdir) == "string" and hs.configdir or nil
+        if baseDir and baseDir ~= "" then
+            scriptPath = baseDir .. "/" .. configuredScript
+        end
+    end
+
+    if not fileExists(scriptPath) then
+        log.w(string.format("display_power script not found: %s", scriptPath))
+        return nil, nil, "display_power script not found"
+    end
+
+    return pythonPath, scriptPath, nil
+end
+
 local function normalizeSecondExternalState(state)
     local normalized = {}
 
     normalized.on_mac_input = state.on_mac_input ~= false
+    normalized.mode = state.mode == "soft_disable" and "soft_disable" or "mirror"
     normalized.profile_key = type(state.profile_key) == "string" and state.profile_key or nil
     normalized.uuid = type(state.uuid) == "string" and state.uuid or nil
+    normalized.display_id = type(state.display_id) == "number" and state.display_id or nil
+    normalized.configure_mode = state.configure_mode == "app" and "app" or "session"
     normalized.command = state.command == "input-alt" and "input-alt" or "input"
     normalized.mac_input = type(state.mac_input) == "number" and state.mac_input or nil
     normalized.alt_input = type(state.alt_input) == "number" and state.alt_input or nil
@@ -136,11 +176,14 @@ local function loadSecondExternalState()
     end
 end
 
-local function updateSecondExternalState(spec, on_mac_input)
+local function updateSecondExternalState(spec, on_mac_input, display_id)
     second_external_state = normalizeSecondExternalState({
         on_mac_input = on_mac_input,
+        mode = spec.mode,
         profile_key = spec.profile_key,
         uuid = spec.uuid,
+        display_id = display_id,
+        configure_mode = spec.configure_mode,
         command = spec.command,
         mac_input = spec.mac_input,
         alt_input = spec.alt_input,
@@ -153,6 +196,9 @@ end
 
 local function markSecondExternalOnMacInput(on_mac_input)
     second_external_state.on_mac_input = on_mac_input == true
+    if second_external_state.on_mac_input then
+        second_external_state.display_id = nil
+    end
     saveSecondExternalState()
 end
 
@@ -396,7 +442,10 @@ local function buildToggleSpec()
     end
 
     local toggleConfig = getToggleConfig(matched.key)
+    local configureMode = getConfig("display_power.configure_mode", "session")
     return {
+        mode = toggleConfig.mode == "soft_disable" and "soft_disable" or "mirror",
+        configure_mode = configureMode == "app" and "app" or "session",
         profile_key = matched.key,
         profile = matched.profile,
         displayplacer_path = matched.displayplacer_path,
@@ -408,6 +457,49 @@ local function buildToggleSpec()
         alt_label = type(toggleConfig.alt_label) == "string" and toggleConfig.alt_label or "HDMI 1",
         reconnect_delay_seconds = type(toggleConfig.reconnect_delay_seconds) == "number" and toggleConfig.reconnect_delay_seconds or 2.0,
     }
+end
+
+local function runDisplayPowerDisable(pythonPath, scriptPath, uuid, configureMode)
+    local cmd = string.format(
+        "PYTHONDONTWRITEBYTECODE=1 %q %q disable --uuid %q --mode %q",
+        pythonPath,
+        scriptPath,
+        uuid,
+        configureMode
+    )
+    local output, ok, _, rc = hs.execute(cmd)
+    if not ok then
+        log.w(string.format("display_power disable failed (rc=%s): %s", tostring(rc), tostring(output)))
+        return nil, tostring(output) ~= "" and tostring(output) or "display_power disable failed"
+    end
+
+    local idStr = type(output) == "string" and output:match('"display_id"%s*:%s*(%d+)') or nil
+    local displayId = tonumber(idStr)
+    if not displayId then
+        log.w(string.format("display_power disable returned unexpected output: %s", tostring(output)))
+        return nil, "display_power disable returned no display_id"
+    end
+
+    log.i(string.format("Soft-disabled display uuid=%s (display_id=%d, mode=%s)", tostring(uuid), displayId, tostring(configureMode)))
+    return displayId, nil
+end
+
+local function runDisplayPowerEnable(pythonPath, scriptPath, displayId, configureMode)
+    local cmd = string.format(
+        "PYTHONDONTWRITEBYTECODE=1 %q %q enable --id %d --mode %q",
+        pythonPath,
+        scriptPath,
+        displayId,
+        configureMode
+    )
+    local output, ok, _, rc = hs.execute(cmd)
+    if not ok then
+        log.w(string.format("display_power enable failed (rc=%s): %s", tostring(rc), tostring(output)))
+        return false, tostring(output) ~= "" and tostring(output) or "display_power enable failed"
+    end
+
+    log.i(string.format("Re-enabled display_id=%d (mode=%s)", displayId, tostring(configureMode)))
+    return true, nil
 end
 
 local function runM1ddcSetInput(m1ddcPath, spec, inputValue)
@@ -627,38 +719,87 @@ local function scheduleRepair(reason)
 end
 
 -- Restore second external to Mac-intent state:
--- 1. Apply extended layout FIRST.
--- 2. Send the m1ddc Mac-input command.
+-- - soft_disable mode: re-enable numeric display_id via SkyLight first, then restore layout
+--   (with delayed fallback repair while the display finishes re-handshaking) and send best-effort DDC.
+-- - mirror mode: apply extended layout first, then send best-effort m1ddc Mac-input command.
 local function restoreSecondExternalToMacInput()
     if second_external_state.on_mac_input then
         return true
     end
 
-    local m1ddcPath = resolveM1ddcPath()
-    if not m1ddcPath then
-        notify("toggle_no_tool", "m1ddc not found", 1.5)
-        return false
+    if second_external_state.mode == "soft_disable" then
+        local pythonPath, scriptPath, pathErr = resolveDisplayPowerPaths()
+        if not pythonPath then
+            notify("toggle_no_tool", tostring(pathErr), 1.5)
+            return false
+        end
+
+        if type(second_external_state.display_id) ~= "number" then
+            notify("toggle_restore_missing", "Saved second external display ID missing", 1.5)
+            return false
+        end
+
+        local enabledOk = runDisplayPowerEnable(
+            pythonPath,
+            scriptPath,
+            second_external_state.display_id,
+            second_external_state.configure_mode
+        )
+        if not enabledOk then
+            notify("toggle_restore_failed", "Failed to re-enable second external", 1.5)
+            return false
+        end
+
+        markSecondExternalOnMacInput(true)
+
+        local layoutRestored = false
+        local matched = findMatchingProfile(TOGGLE_PROFILE_KEYS)
+        if matched then
+            layoutRestored = applyProfileLayout(matched.displayplacer_path, matched.profile, "Post-enable layout restore")
+        end
+
+        if not layoutRestored then
+            log.d("Post-enable profile not ready yet; scheduling delayed layout repair")
+            hs.timer.doAfter(second_external_state.reconnect_delay_seconds, function()
+                scheduleRepair("hotkey")
+            end)
+        end
+
+        local m1ddcPath = resolveM1ddcPath()
+        if m1ddcPath and second_external_state.uuid and type(second_external_state.mac_input) == "number" then
+            runM1ddcSetInput(m1ddcPath, second_external_state, second_external_state.mac_input)
+        end
+
+        notify("toggle_restored", string.format("Second external: re-enabled (%s)", second_external_state.mac_label), 1.5)
+        return true
     end
 
-    if not second_external_state.uuid or type(second_external_state.mac_input) ~= "number" then
-        notify("toggle_restore_missing", "Second external restore target unknown", 1.5)
-        return false
-    end
-
-    -- Restore extended layout before sending the input command to avoid double flash.
-    -- The DDC command is best-effort and may not physically switch through dock/KVM paths.
     local layoutRestored = false
-    local displayplacerPath = resolveDisplayplacerPath()
-    if displayplacerPath and second_external_state.profile_key then
-        local profiles = getConfig("profiles", {})
-        local profile = profiles[second_external_state.profile_key]
-        layoutRestored = applyProfileLayout(displayplacerPath, profile, "Pre-switch layout restore")
+    local matched = findMatchingProfile(TOGGLE_PROFILE_KEYS)
+    if matched then
+        layoutRestored = applyProfileLayout(matched.displayplacer_path, matched.profile, "Pre-switch layout restore")
+    else
+        local displayplacerPath = resolveDisplayplacerPath()
+        if displayplacerPath and second_external_state.profile_key then
+            local profiles = getConfig("profiles", {})
+            local profile = profiles[second_external_state.profile_key]
+            layoutRestored = applyProfileLayout(displayplacerPath, profile, "Pre-switch layout restore")
+        end
     end
 
-    log.i("restoreSecondExternalToMacInput: sending Mac input command for second external")
-    local ok = runM1ddcSetInput(m1ddcPath, second_external_state, second_external_state.mac_input)
-    if not ok then
-        notify("toggle_restore_failed", "Failed to send second external restore command", 1.5)
+    local m1ddcPath = resolveM1ddcPath()
+    local ddcOk = false
+    local ddcAttempted = false
+    if m1ddcPath and second_external_state.uuid and type(second_external_state.mac_input) == "number" then
+        ddcAttempted = true
+        log.i("restoreSecondExternalToMacInput: sending best-effort Mac input command for second external")
+        ddcOk = runM1ddcSetInput(m1ddcPath, second_external_state, second_external_state.mac_input)
+    else
+        log.w("restoreSecondExternalToMacInput: skipping m1ddc (tool or restore target unavailable)")
+    end
+
+    if not layoutRestored and not ddcOk then
+        notify("toggle_restore_failed", "Failed to restore second external layout and input", 1.5)
         return false
     end
 
@@ -672,17 +813,17 @@ local function restoreSecondExternalToMacInput()
         end)
     end
 
-    notify("toggle_restored", string.format("Second external: extended (%s command sent)", second_external_state.mac_label))
+    if ddcOk then
+        notify("toggle_restored", string.format("Second external: extended (%s command sent)", second_external_state.mac_label))
+    elseif ddcAttempted then
+        notify("toggle_restored", string.format("Second external: extended (%s DDC failed; switch input manually)", second_external_state.mac_label), 1.5)
+    else
+        notify("toggle_restored", "Second external: extended (switch input manually)", 1.5)
+    end
     return true
 end
 
 local function toggleSecondExternal()
-    local m1ddcPath = resolveM1ddcPath()
-    if not m1ddcPath then
-        notify("toggle_no_tool", "m1ddc not found", 1.5)
-        return
-    end
-
     if not second_external_state.on_mac_input then
         restoreSecondExternalToMacInput()
         return
@@ -697,25 +838,47 @@ local function toggleSecondExternal()
         return
     end
 
-    log.i(string.format("toggleSecondExternal: mirroring second external before sending %s command", spec.alt_label))
-    updateSecondExternalState(spec, false)
+    if spec.mode == "soft_disable" then
+        local pythonPath, scriptPath, pathErr = resolveDisplayPowerPaths()
+        if not pythonPath then
+            notify("toggle_no_tool", tostring(pathErr), 1.5)
+            return
+        end
+
+        log.i(string.format("toggleSecondExternal: soft-disabling second external uuid=%s", tostring(spec.uuid)))
+        updateSecondExternalState(spec, false, nil)
+
+        local displayId, disableErr = runDisplayPowerDisable(pythonPath, scriptPath, spec.uuid, spec.configure_mode)
+        if not displayId then
+            updateSecondExternalState(spec, true, nil)
+            notify("toggle_failed", "Failed to soft-disable second external: " .. tostring(disableErr), 1.5)
+            return
+        end
+
+        updateSecondExternalState(spec, false, displayId)
+        notify("toggle_alt_input", string.format("Second external: disabled (signal off -> %s)", spec.alt_label), 1.5)
+        return
+    end
+
+    log.i(string.format("toggleSecondExternal: mirroring second external before sending best-effort %s command", spec.alt_label))
+    updateSecondExternalState(spec, false, nil)
 
     local mirrored = applyMirrorMode(spec.displayplacer_path, spec.profile)
     if not mirrored then
-        updateSecondExternalState(spec, true)
-        notify("toggle_failed", "Failed to mirror second external before input command", 1.5)
+        updateSecondExternalState(spec, true, nil)
+        notify("toggle_failed", "Failed to mirror second external", 1.5)
+        return
+    end
+
+    local m1ddcPath = resolveM1ddcPath()
+    if not m1ddcPath then
+        notify("toggle_alt_input", "Second external: mirrored (m1ddc not found; switch input manually)", 1.5)
         return
     end
 
     local ok = runM1ddcSetInput(m1ddcPath, spec, spec.alt_input)
     if not ok then
-        local rolledBack = applyProfileLayout(spec.displayplacer_path, spec.profile, "Alt input rollback")
-        updateSecondExternalState(spec, true)
-        if not rolledBack then
-            notify("toggle_failed", "Failed to send second external input command; rollback failed", 1.5)
-            return
-        end
-        notify("toggle_failed", "Failed to send second external input command", 1.5)
+        notify("toggle_alt_input", string.format("Second external: mirrored (%s DDC failed; switch input manually)", spec.alt_label), 1.5)
         return
     end
 

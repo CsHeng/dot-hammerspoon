@@ -93,15 +93,21 @@ local function createHarness(options)
         displayplacer = {
             paths = { "/opt/homebrew/bin/displayplacer" },
         },
+        display_power = {
+            python_paths = { "/usr/bin/python3" },
+            script = "scripts/display_power.py",
+            configure_mode = "session",
+        },
         m1ddc = {
             paths = { "/opt/homebrew/bin/m1ddc" },
             home_second_external_input_toggle = {
+                mode = options.toggle_mode or "mirror",
                 command = "input",
-                mac_input = 15,
-                alt_input = 18,
-                mac_label = "DisplayPort 1",
-                alt_label = "HDMI 2",
-                reconnect_delay_seconds = 2.0,
+                mac_input = 18,
+                alt_input = 17,
+                mac_label = "HDMI 2",
+                alt_label = "HDMI 1",
+                reconnect_delay_seconds = 1.5,
             },
         },
         auto_repair = {
@@ -203,6 +209,7 @@ local function createHarness(options)
     end
 
     _G.hs = {
+        configdir = "/Users/csheng/.hammerspoon",
         fs = {
             attributes = function()
                 return {}
@@ -224,8 +231,30 @@ local function createHarness(options)
             end,
         },
         execute = function(cmd)
+            if contains(cmd, "display_power.py") and contains(cmd, " disable ") then
+                event("display_power_disable", cmd)
+                if harness.options.disable_ok == false then
+                    return '{"ok":false,"error":"disable failed"}', false, nil, 1
+                end
+                return '{"ok":true,"action":"disable","display_id":2,"uuid":"' .. D062 .. '","mode":"session"}', true, nil, 0
+            end
+
+            if contains(cmd, "display_power.py") and contains(cmd, " enable ") then
+                event("display_power_enable", cmd)
+                if harness.options.enable_ok == false then
+                    return '{"ok":false,"error":"enable failed"}', false, nil, 1
+                end
+                return '{"ok":true,"action":"enable","display_id":2,"mode":"session"}', true, nil, 0
+            end
+
             if contains(cmd, "displayplacer") and contains(cmd, " list") then
                 event("displayplacer_list", cmd)
+                if harness.options.list_missing_second then
+                    return table.concat({
+                        "Persistent screen id: " .. F612,
+                        "Persistent screen id: " .. INTERNAL,
+                    }, "\n"), true, nil, 0
+                end
                 return displayplacerListOutput, true, nil, 0
             end
 
@@ -242,17 +271,20 @@ local function createHarness(options)
                 return "", true, nil, 0
             end
 
-            if contains(cmd, "m1ddc") and contains(cmd, " set input 18") then
+            if contains(cmd, "m1ddc") and contains(cmd, " set input 17") then
                 event("m1ddc_alt", cmd)
                 if harness.options.alt_ok == false then
                     return "alt input failed", false, nil, 1
                 end
-                return "18", true, nil, 0
+                return "17", true, nil, 0
             end
 
-            if contains(cmd, "m1ddc") and contains(cmd, " set input 15") then
+            if contains(cmd, "m1ddc") and contains(cmd, " set input 18") then
                 event("m1ddc_mac", cmd)
-                return "15", true, nil, 0
+                if harness.options.mac_ok == false then
+                    return "mac input failed", false, nil, 1
+                end
+                return "18", true, nil, 0
             end
 
             event("execute_unknown", cmd)
@@ -334,13 +366,89 @@ local function assertNoEventAfter(harness, blockedKind, afterKind)
     end
 end
 
-test("home second external alternate command targets HDMI 2", function()
+test("home second external config uses soft_disable with HDMI 2 (Mac), HDMI 1 (alt), and auto repair disabled", function()
     local actualConfig = dofile("config/display_layout.lua")
     local toggle = actualConfig.display_layout.m1ddc.home_second_external_input_toggle
+    local officeToggle = actualConfig.display_layout.m1ddc.office_second_external_input_toggle
 
-    assertEquals(toggle.command, "input", "home alternate input command")
-    assertEquals(toggle.alt_input, 18, "home alternate input value")
-    assertEquals(toggle.alt_label, "HDMI 2", "home alternate input label")
+    assertEquals(toggle.mode, "soft_disable", "home toggle mode")
+    assertEquals(toggle.command, "input", "home input command")
+    assertEquals(toggle.mac_input, 18, "home Mac input value")
+    assertEquals(toggle.mac_label, "HDMI 2", "home Mac input label")
+    assertEquals(toggle.alt_input, 17, "home alternate input value")
+    assertEquals(toggle.alt_label, "HDMI 1", "home alternate input label")
+    assertEquals(officeToggle.mode, "mirror", "office toggle mode")
+    assertEquals(actualConfig.display_layout.auto_repair.enabled, false, "auto repair default disabled")
+end)
+
+test("soft_disable saves display_id, disables via SkyLight, and restores via enable + extended layout", function()
+    local harness = createHarness({ toggle_mode = "soft_disable", mac_ok = false })
+    local displayLayout = require("modules.display_layout")
+
+    displayLayout.init()
+    harness.bindings.toggle_second_external()
+
+    assertOrder(harness, "state_off", "display_power_disable")
+    assertNoEventAfter(harness, "displayplacer_mirror", "state_off")
+    assertEquals(
+        harness.settings["display_layout.second_external_toggle_state"].display_id,
+        2,
+        "saved numeric display_id for restore"
+    )
+    assertEquals(
+        harness.settings["display_layout.second_external_toggle_state"].mode,
+        "soft_disable",
+        "saved soft_disable mode"
+    )
+
+    harness.bindings.toggle_second_external()
+
+    assertOrder(harness, "display_power_disable", "display_power_enable")
+    assertOrder(harness, "display_power_enable", "state_on")
+    assertOrder(harness, "display_power_enable", "displayplacer_extended")
+    assertEquals(
+        harness.settings["display_layout.second_external_toggle_state"].on_mac_input,
+        true,
+        "state returns to Mac input after soft_disable restore"
+    )
+    assertEquals(
+        harness.settings["display_layout.second_external_toggle_state"].display_id,
+        nil,
+        "saved display_id cleared after restore"
+    )
+end)
+
+test("soft_disable schedules delayed layout repair if display is not yet online immediately after enable", function()
+    local harness = createHarness({ toggle_mode = "soft_disable" })
+    local displayLayout = require("modules.display_layout")
+
+    displayLayout.init()
+    harness.bindings.toggle_second_external()
+
+    harness.options.list_missing_second = true
+    harness.bindings.repair_display_layout()
+
+    assertOrder(harness, "display_power_enable", "timer_after")
+    assertEquals(
+        harness.settings["display_layout.second_external_toggle_state"].on_mac_input,
+        true,
+        "state returns to Mac input while delayed layout repair runs"
+    )
+end)
+
+test("soft_disable reverts state when display_power disable fails", function()
+    local harness = createHarness({ toggle_mode = "soft_disable", disable_ok = false })
+    local displayLayout = require("modules.display_layout")
+
+    displayLayout.init()
+    harness.bindings.toggle_second_external()
+
+    assertOrder(harness, "display_power_disable", "state_on")
+    assertEquals(
+        harness.settings["display_layout.second_external_toggle_state"].on_mac_input,
+        true,
+        "state stays on Mac input when soft_disable fails"
+    )
 end)
 
 test("toggle saves off state before mirror and runs alt input command after mirror", function()
@@ -354,7 +462,7 @@ test("toggle saves off state before mirror and runs alt input command after mirr
     assertOrder(harness, "displayplacer_mirror", "m1ddc_alt")
 end)
 
-test("toggle rolls back extended layout and on state when alt input command fails", function()
+test("toggle keeps mirrored layout and off state when alt input command fails", function()
     local harness = createHarness({ alt_ok = false })
     local displayLayout = require("modules.display_layout")
 
@@ -362,8 +470,31 @@ test("toggle rolls back extended layout and on state when alt input command fail
     harness.bindings.toggle_second_external()
 
     assertOrder(harness, "displayplacer_mirror", "m1ddc_alt")
-    assertOrder(harness, "m1ddc_alt", "displayplacer_extended")
-    assertOrder(harness, "displayplacer_extended", "state_on")
+    assertNoEventAfter(harness, "displayplacer_extended", "m1ddc_alt")
+    assertNoEventAfter(harness, "state_on", "m1ddc_alt")
+    assertEquals(
+        harness.settings["display_layout.second_external_toggle_state"].on_mac_input,
+        false,
+        "state remains off Mac input after best-effort DDC failure"
+    )
+end)
+
+test("restore keeps extended layout and returns to on state when Mac input command fails", function()
+    local harness = createHarness({ alt_ok = false, mac_ok = false })
+    local displayLayout = require("modules.display_layout")
+
+    displayLayout.init()
+    harness.bindings.toggle_second_external()
+    harness.bindings.toggle_second_external()
+
+    assertOrder(harness, "displayplacer_mirror", "displayplacer_extended")
+    assertOrder(harness, "displayplacer_extended", "m1ddc_mac")
+    assertOrder(harness, "m1ddc_mac", "state_on")
+    assertEquals(
+        harness.settings["display_layout.second_external_toggle_state"].on_mac_input,
+        true,
+        "state returns to Mac input after extended layout restore"
+    )
 end)
 
 test("pending auto repair skips after toggle leaves Mac input state", function()

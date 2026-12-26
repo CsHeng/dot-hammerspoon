@@ -4,35 +4,34 @@ title Display layout second external toggle state machine
 hide empty description
 
 state "Mac input\nextended layout" as MacInput
-state "Sending alt-input command\nrepair suppressed" as SwitchingToAlt
-state "Alt-input intent\nmirrored layout" as AltInput
-state "Sending Mac-input command\nextended layout first" as RestoringToMac
+state "Switching away\nsoft_disable (home) or mirror (office)" as SwitchingToAlt
+state "Away from Mac\nsoft-disabled (signal off) or mirrored" as AltInput
+state "Restoring to Mac\nre-enable display_id / extended layout" as RestoringToMac
 
 [*] --> MacInput : startup / saved state defaults on
 
 MacInput --> SwitchingToAlt : toggle_second_external
-SwitchingToAlt --> AltInput : mirror succeeds\nthen m1ddc alt-input command returns success
-SwitchingToAlt --> MacInput : mirror fails\nor m1ddc alt-input command fails\nrollback extended layout
+SwitchingToAlt --> AltInput : home: display_power.py disable succeeds\n(save display_id, signal off -> HDMI 1)\noffice: mirror succeeds + best-effort m1ddc
+SwitchingToAlt --> MacInput : soft_disable or mirror fails
 
 AltInput --> RestoringToMac : toggle_second_external\nor repair_display_layout hotkey
-RestoringToMac --> MacInput : extended layout restored\nthen m1ddc Mac-input command returns success
-RestoringToMac --> AltInput : m1ddc Mac-input command fails
+RestoringToMac --> MacInput : home: display_power.py enable(display_id)\nthen extended layout (or delayed repair)\noffice: extended layout + best-effort m1ddc
+RestoringToMac --> AltInput : enable fails (home)\nor layout+DDC both fail (office)
 
-MacInput --> MacInput : auto repair\napply matching profile
-SwitchingToAlt --> SwitchingToAlt : screen change / wake\nskip auto repair
-AltInput --> AltInput : screen change / wake\nskip auto repair
-RestoringToMac --> RestoringToMac : screen change / wake\nskip auto repair
+MacInput --> MacInput : manual repair (⌃⌘⌥L)\nor optional auto repair (disabled by default)
+SwitchingToAlt --> SwitchingToAlt : screen change / wake\nskip auto repair (if enabled)
+AltInput --> AltInput : screen change / wake\nskip auto repair (if enabled)
+RestoringToMac --> RestoringToMac : screen change / wake\nskip auto repair (if enabled)
 
 note right of SwitchingToAlt
-Set saved state away from Mac input before mirror.
-This prevents the screen watcher from undoing mirror
-while the alternate-input command is still in progress.
-The physical input may remain unchanged on the home dock/KVM path.
+Home uses SkyLight SLSConfigureDisplayEnabled (kCGConfigureForSession)
+via scripts/display_power.py and persists numeric display_id.
+Office uses displayplacer mirror + best-effort m1ddc.
 end note
 
 note right of RestoringToMac
-Restore extended layout before sending the Mac-input command.
-The command is best-effort on dock/KVM paths.
+Home re-enables saved display_id first, then applies matching
+displayplacer layout (scheduling delayed repair if display is still settling).
 end note
 
 @enduml
