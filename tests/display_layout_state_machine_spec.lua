@@ -366,10 +366,11 @@ local function assertNoEventAfter(harness, blockedKind, afterKind)
     end
 end
 
-test("home second external config uses soft_disable with HDMI 2 (Mac), HDMI 1 (alt), and auto repair disabled", function()
+test("home and office configs use soft_disable, auto repair enabled, and consistent left-to-right ordering", function()
     local actualConfig = dofile("config/display_layout.lua")
     local toggle = actualConfig.display_layout.m1ddc.home_second_external_input_toggle
     local officeToggle = actualConfig.display_layout.m1ddc.office_second_external_input_toggle
+    local profiles = actualConfig.display_layout.profiles
 
     assertEquals(toggle.mode, "soft_disable", "home toggle mode")
     assertEquals(toggle.command, "input", "home input command")
@@ -377,8 +378,43 @@ test("home second external config uses soft_disable with HDMI 2 (Mac), HDMI 1 (a
     assertEquals(toggle.mac_label, "HDMI 2", "home Mac input label")
     assertEquals(toggle.alt_input, 17, "home alternate input value")
     assertEquals(toggle.alt_label, "HDMI 1", "home alternate input label")
-    assertEquals(officeToggle.mode, "mirror", "office toggle mode")
-    assertEquals(actualConfig.display_layout.auto_repair.enabled, false, "auto repair default disabled")
+    assertEquals(officeToggle.mode, "soft_disable", "office toggle mode")
+    assertEquals(actualConfig.display_layout.auto_repair.enabled, true, "auto repair default enabled")
+
+    local function originXById(profile, id)
+        for _, screen in ipairs(profile.screens) do
+            if screen.id == id then
+                return screen.origin[1]
+            end
+        end
+        return nil
+    end
+
+    -- Verify left-to-right ordering: internal (< 0) -> first external (0, main) -> second external (> 0)
+    assertTrue(originXById(profiles.home, F612) == 0, "home first external is main at x=0")
+    assertTrue(originXById(profiles.home, D062) > 0, "home second external is to the right")
+
+    assertTrue(originXById(profiles.home_open, INTERNAL) < 0, "home_open internal is on the left")
+    assertTrue(originXById(profiles.home_open, F612) == 0, "home_open first external is main at x=0")
+    assertTrue(originXById(profiles.home_open, D062) > 0, "home_open second external is on the right")
+
+    local OFFICE_DP = "075DB5BC-C716-43A9-9B8F-74B020DAE11A"
+    local OFFICE_TYPEC = "3C67BC99-4806-4DFE-878D-A6E51B4BE48D"
+    local OFFICE_SECOND = "E5AD9F0D-0529-4234-ABF2-4053381A7C58"
+
+    assertTrue(originXById(profiles.office, OFFICE_DP) == 0, "office first external is main at x=0")
+    assertTrue(originXById(profiles.office, OFFICE_SECOND) > 0, "office second external is to the right")
+
+    assertTrue(originXById(profiles.office_open, INTERNAL) < 0, "office_open internal is on the left")
+    assertTrue(originXById(profiles.office_open, OFFICE_DP) == 0, "office_open first external is main at x=0")
+    assertTrue(originXById(profiles.office_open, OFFICE_SECOND) > 0, "office_open second external is on the right")
+
+    assertTrue(originXById(profiles.office_typec, OFFICE_TYPEC) == 0, "office_typec first external is main at x=0")
+    assertTrue(originXById(profiles.office_typec, OFFICE_SECOND) > 0, "office_typec second external is to the right")
+
+    assertTrue(originXById(profiles.office_typec_open, INTERNAL) < 0, "office_typec_open internal is on the left")
+    assertTrue(originXById(profiles.office_typec_open, OFFICE_TYPEC) == 0, "office_typec_open first external is main at x=0")
+    assertTrue(originXById(profiles.office_typec_open, OFFICE_SECOND) > 0, "office_typec_open second external is on the right")
 end)
 
 test("soft_disable saves display_id, disables via SkyLight, and restores via enable + extended layout", function()
@@ -401,6 +437,17 @@ test("soft_disable saves display_id, disables via SkyLight, and restores via ena
         "saved soft_disable mode"
     )
 
+    -- While disabled, displayplacer list no longer includes the second external until enable runs
+    harness.options.list_missing_second = true
+    local originalExecute = _G.hs.execute
+    _G.hs.execute = function(cmd)
+        local out, ok, kind, rc = originalExecute(cmd)
+        if contains(cmd, "display_power.py") and contains(cmd, " enable ") then
+            harness.options.list_missing_second = false
+        end
+        return out, ok, kind, rc
+    end
+
     harness.bindings.toggle_second_external()
 
     assertOrder(harness, "display_power_disable", "display_power_enable")
@@ -415,6 +462,51 @@ test("soft_disable saves display_id, disables via SkyLight, and restores via ena
         harness.settings["display_layout.second_external_toggle_state"].display_id,
         nil,
         "saved display_id cleared after restore"
+    )
+end)
+
+test("soft_disable restore skips stale display_id enable when display is already back online", function()
+    local harness = createHarness({ toggle_mode = "soft_disable" })
+    local displayLayout = require("modules.display_layout")
+
+    displayLayout.init()
+    harness.bindings.toggle_second_external()
+
+    -- Simulate macOS bringing the display back online after sleep/reboot before hotkey press
+    harness.options.list_missing_second = false
+    harness.bindings.toggle_second_external()
+
+    assertNoEventAfter(harness, "display_power_enable", "display_power_disable")
+    assertOrder(harness, "display_power_disable", "displayplacer_extended")
+    assertEquals(
+        harness.settings["display_layout.second_external_toggle_state"].on_mac_input,
+        true,
+        "state resyncs to Mac input when display is already online"
+    )
+end)
+
+test("auto repair resyncs layout and state when macOS wakes a soft_disabled display back online", function()
+    local harness = createHarness({ toggle_mode = "soft_disable", auto_repair_enabled = true })
+    local displayLayout = require("modules.display_layout")
+
+    displayLayout.init()
+    harness.bindings.toggle_second_external()
+
+    -- While soft-disabled (display absent), wake repair does nothing
+    harness.options.list_missing_second = true
+    harness.caffeinateWatcher(hs.caffeinate.watcher.screensDidWake)
+    harness.timers[#harness.timers].fire()
+    assertNoEventAfter(harness, "displayplacer_extended", "display_power_disable")
+
+    -- Once macOS brings the second external back online after sleep/reconnect, auto repair fixes order and state
+    harness.options.list_missing_second = false
+    harness.screenWatcher()
+    harness.timers[#harness.timers].fire()
+    assertOrder(harness, "display_power_disable", "displayplacer_extended")
+    assertEquals(
+        harness.settings["display_layout.second_external_toggle_state"].on_mac_input,
+        true,
+        "state resyncs to on_mac_input after auto repair"
     )
 end)
 

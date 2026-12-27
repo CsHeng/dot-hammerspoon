@@ -1,9 +1,9 @@
 -- Display Layout Module for Hammerspoon
 -- Repairs external display ordering + primary display via displayplacer.
 -- Second-external toggles support:
--- - soft_disable (home): SkyLight SLSConfigureDisplayEnabled (kCGConfigureForSession)
+-- - soft_disable (home & office default): SkyLight SLSConfigureDisplayEnabled (kCGConfigureForSession)
 --   via scripts/display_power.py to drop the Mac video signal cleanly and restore by display ID.
--- - mirror (office): displayplacer mirror/extend plus best-effort m1ddc input commands.
+-- - mirror (fallback/opt-in): displayplacer mirror/extend plus best-effort m1ddc input commands.
 
 local logger = require("core.logger")
 local config = require("core.config_loader")
@@ -662,12 +662,22 @@ local function repairDisplayLayout(reason)
     return true
 end
 
+local function shouldSkipAutoRepair(reason)
+    if reason == "hotkey" then
+        return false
+    end
+    -- In mirror mode, both externals stay online so auto-repair would undo mirroring.
+    -- In soft_disable mode, the disabled external is absent from displayplacer list until
+    -- macOS brings it back online (e.g., after sleep/reboot), at which point repair resyncs state.
+    return not second_external_state.on_mac_input and second_external_state.mode ~= "soft_disable"
+end
+
 local function scheduleRepair(reason)
     cancelTimers()
     attempt_count = 0
 
-    if not second_external_state.on_mac_input and reason ~= "hotkey" then
-        log.d(string.format("scheduleRepair: skipping (second external switched away from Mac input, reason=%s)", reason))
+    if shouldSkipAutoRepair(reason) then
+        log.d(string.format("scheduleRepair: skipping (second external mirrored away from Mac input, reason=%s)", reason))
         return
     end
 
@@ -696,8 +706,8 @@ local function scheduleRepair(reason)
 
     local function attempt()
         attempt_count = attempt_count + 1
-        if not second_external_state.on_mac_input and reason ~= "hotkey" then
-            log.d(string.format("Repair attempt skipped (second external switched away from Mac input, reason=%s)", reason))
+        if shouldSkipAutoRepair(reason) then
+            log.d(string.format("Repair attempt skipped (second external mirrored away from Mac input, reason=%s)", reason))
             cancelTimers()
             return
         end
@@ -728,6 +738,15 @@ local function restoreSecondExternalToMacInput()
     end
 
     if second_external_state.mode == "soft_disable" then
+        local alreadyMatched = findMatchingProfile(TOGGLE_PROFILE_KEYS)
+        if alreadyMatched then
+            log.i("restoreSecondExternalToMacInput: second external already online; applying extended layout without stale display_id enable")
+            markSecondExternalOnMacInput(true)
+            applyProfileLayout(alreadyMatched.displayplacer_path, alreadyMatched.profile, "Online layout restore")
+            notify("toggle_restored", string.format("Second external: extended (%s)", second_external_state.mac_label), 1.5)
+            return true
+        end
+
         local pythonPath, scriptPath, pathErr = resolveDisplayPowerPaths()
         if not pythonPath then
             notify("toggle_no_tool", tostring(pathErr), 1.5)

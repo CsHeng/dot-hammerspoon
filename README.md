@@ -9,7 +9,7 @@ This is a modular Hammerspoon configuration for macOS automation, providing wind
 ### Essential Hotkeys
 - `⌃⌘⌥R`: Reload Hammerspoon configuration
 - `⌃⌘⌥H`: Open Hammerspoon console
-- `⌃⌘⌥D`: Toggle the supported second external display (home: SkyLight soft-disable/re-enable to cut Mac HDMI signal; office: mirror/unmirror plus best-effort `m1ddc` input command)
+- `⌃⌘⌥D`: Soft-disable/re-enable the supported home/office second external display via SkyLight (`scripts/display_power.py`) to cut Mac video signal and remove it from macOS topology
 - `⌃⌘⌥L`: Repair display layout
 - `⌃⌥⌘N`: Toggle notch hider overlay
 
@@ -71,7 +71,7 @@ Validate PlantUML files with `plantuml --check-syntax <diagram-path>`.
 - `window_management.lua` - Magnet-style window positioning
 - `app_launcher.lua` - Fast application launching
 - `media_controls.lua` - Media and system controls
-- `display_layout.lua` - Repair external display layout via `displayplacer`, soft-disable/re-enable the home second external via `scripts/display_power.py`, and mirror/unmirror the office second external with best-effort `m1ddc` input commands
+- `display_layout.lua` - Repair external display layout via `displayplacer` (auto-repair on wake/topology change + `⌃⌘⌥L`) and soft-disable/re-enable the home/office second external via `scripts/display_power.py` (`⌃⌘⌥D`)
 - `mouse_management.lua` - Mouse and input device management
 - `wifi_automation.lua` - Network automation and monitoring
 - `keystroke_visualizer.lua` - KeyCastr functionality

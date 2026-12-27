@@ -46,23 +46,24 @@ config.display_layout = {
             reconnect_delay_seconds = 1.5,
         },
 
-        -- Office second external (DELL P2422H, UUID E5AD...) mirrors onto the first external
-        -- and sends best-effort DDC input commands between Mac DisplayPort 1 and HDMI 1.
+        -- Office second external (DELL P2422H, UUID E5AD...) uses SkyLight soft_disable
+        -- (kCGConfigureForSession) to remove the display from macOS topology and cut signal,
+        -- with best-effort DDC values kept for restore.
         office_second_external_input_toggle = {
-            mode = "mirror",
+            mode = "soft_disable",
             command = "input",
             mac_input = 15,
             alt_input = 17,
             mac_label = "DisplayPort 1",
             alt_label = "HDMI 1",
-            reconnect_delay_seconds = 2.0,
+            reconnect_delay_seconds = 1.5,
         }
     },
 
     -- Automatic repair (wake/unlock/screen topology change).
-    -- Disabled by default; use manual hotkeys (⌃⌘⌥L / ⌃⌘⌥D) when layout repair is needed.
+    -- Keeps left-to-right display ordering and primary display consistent after wake/reconnect.
     auto_repair = {
-        enabled = false,
+        enabled = true,
         delay_seconds = 2.0,
         retry_interval_seconds = 2.0,
         max_attempts = 3,
@@ -169,7 +170,8 @@ config.display_layout = {
             }
         },
 
-        -- First external via DP→DP connection, lid open (internal + 2 externals)
+        -- First external via DP→DP connection, lid open (internal + 2 externals).
+        -- Left-to-right: internal -> first external (main) -> second external.
         office_open = {
             enabled = true,
             require_total_screens = 3,
@@ -179,7 +181,7 @@ config.display_layout = {
                     id = "37D8832A-2D66-02CA-B9F7-8F30A301B230",
                     res = "1800x1169",
                     scaling = "on",
-                    origin = {0, 0}, -- left (internal)
+                    origin = {-1800, 0}, -- left (internal)
                     degree = 0,
                     enabled = true,
                 },
@@ -187,7 +189,7 @@ config.display_layout = {
                     id = "075DB5BC-C716-43A9-9B8F-74B020DAE11A",
                     res = "2560x1440",
                     scaling = "off",
-                    origin = {1800, 0}, -- middle
+                    origin = {0, 0}, -- middle (main display)
                     degree = 0,
                     enabled = true,
                 },
@@ -195,7 +197,7 @@ config.display_layout = {
                     id = "E5AD9F0D-0529-4234-ABF2-4053381A7C58",
                     res = "1920x1080",
                     scaling = "off",
-                    origin = {4360, 0}, -- right
+                    origin = {2560, 0}, -- right
                     degree = 0,
                     enabled = true,
                 },
@@ -227,7 +229,8 @@ config.display_layout = {
             }
         },
 
-        -- First external via USB-C→internal DP connection, lid open (internal + 2 externals)
+        -- First external via USB-C→internal DP connection, lid open (internal + 2 externals).
+        -- Left-to-right: internal -> first external (main) -> second external.
         office_typec_open = {
             enabled = true,
             require_total_screens = 3,
@@ -237,7 +240,7 @@ config.display_layout = {
                     id = "37D8832A-2D66-02CA-B9F7-8F30A301B230",
                     res = "1800x1169",
                     scaling = "on",
-                    origin = {0, 0}, -- left (internal)
+                    origin = {-1800, 0}, -- left (internal)
                     degree = 0,
                     enabled = true,
                 },
@@ -245,7 +248,7 @@ config.display_layout = {
                     id = "3C67BC99-4806-4DFE-878D-A6E51B4BE48D",
                     res = "2560x1440",
                     scaling = "off",
-                    origin = {1800, 0}, -- middle
+                    origin = {0, 0}, -- middle (main display)
                     degree = 0,
                     enabled = true,
                 },
@@ -253,7 +256,7 @@ config.display_layout = {
                     id = "E5AD9F0D-0529-4234-ABF2-4053381A7C58",
                     res = "1920x1080",
                     scaling = "off",
-                    origin = {4360, 0}, -- right
+                    origin = {2560, 0}, -- right
                     degree = 0,
                     enabled = true,
                 },
